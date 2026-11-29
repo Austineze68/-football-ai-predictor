@@ -23,7 +23,10 @@ async function api(pathAndQuery) {
   const data = await res.json();
   if (data.errors && Object.keys(data.errors).length) throw new Error(JSON.stringify(data.errors));
   cache.set(key, { time: Date.now(), data });
-  return data.response || [];
+  if (!Array.isArray(data.response)) {
+  throw new Error("Unexpected API response: " + JSON.stringify(data));
+}
+return data.response;
 }
 const n = x => Number.isFinite(Number(x)) ? Number(x) : 0;
 const avg = xs => xs.length ? xs.reduce((a,b)=>a+b,0)/xs.length : null;
