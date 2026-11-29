@@ -117,4 +117,4 @@ app.get("/api/analyse", async (req,res)=>{
   } catch(e){res.status(502).json({error:e.message});}
 });
 app.get("*", (_req,res)=>res.sendFile(path.join(__dirname,"public","index.html")));
-app.listen(PORT,()=>console.log(`Football AI Pro running on ${PORT}`));
+export default app;
