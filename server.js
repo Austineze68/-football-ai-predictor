@@ -71,7 +71,14 @@ app.get("/api/fixtures", async (req,res)=>{
   try {
     const date=req.query.date;
     if(!date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return res.status(400).json({error:"Use date=YYYY-MM-DD"});
-    const rows=await api(`/fixtures?date=${date}`);
+    const fixtureData = await api(`/fixtures?date=${date}`);
+const fixtures = Array.isArray(fixtureData)
+  ? fixtureData
+  : Array.isArray(fixtureData?.fixtures)
+    ? fixtureData.fixtures
+    : Array.isArray(fixtureData?.response)
+      ? fixtureData.response
+      : [];
     const fixtures=rows.map(f=>({
       id:f.fixture.id,date:f.fixture.date, timestamp:f.fixture.timestamp,
       status:f.fixture.status.short, venue:f.fixture.venue?.name||"",
