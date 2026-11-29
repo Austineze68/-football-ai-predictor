@@ -1,0 +1,120 @@
+import express from "express";
+import path from "path";
+import { fileURLToPath } from "url";
+
+const app = express();
+const PORT = process.env.PORT || 3000;
+const API_KEY = process.env.APISPORTS_KEY;
+const API_BASE = "https://v3.football.api-sports.io";
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+app.use(express.static(path.join(__dirname, "public")));
+
+const cache = new Map();
+const TTL = 15 * 60 * 1000;
+async function api(pathAndQuery) {
+  if (!API_KEY) throw new Error("Missing APISPORTS_KEY. Add your API-Football key to the environment variables.");
+  const key = pathAndQuery;
+  const old = cache.get(key);
+  if (old && Date.now() - old.time < TTL) return old.data;
+  const res = await fetch(`${API_BASE}${pathAndQuery}`, {
+    headers: { "x-apisports-key": API_KEY }
+  });
+  if (!res.ok) throw new Error(`Football data provider returned HTTP ${res.status}`);
+  const data = await res.json();
+  if (data.errors && Object.keys(data.errors).length) throw new Error(JSON.stringify(data.errors));
+  cache.set(key, { time: Date.now(), data });
+  return data.response || [];
+}
+const n = x => Number.isFinite(Number(x)) ? Number(x) : 0;
+const avg = xs => xs.length ? xs.reduce((a,b)=>a+b,0)/xs.length : null;
+function poisson(k,l) { let f=1; for(let i=2;i<=k;i++)f*=i; return Math.exp(-l)*Math.pow(l,k)/f; }
+function estimate(home, away) {
+  const hFor=avg(home.map(x=>x.gf)), hAgainst=avg(home.map(x=>x.ga));
+  const aFor=avg(away.map(x=>x.gf)), aAgainst=avg(away.map(x=>x.ga));
+  if ([hFor,hAgainst,aFor,aAgainst].some(x=>x===null)) return null;
+  const form = xs => xs.reduce((s,x)=>s+(x.pts||0),0)/Math.max(1,xs.length);
+  const hf=form(home), af=form(away);
+  const lh=Math.max(.15,Math.min(4.2,((hFor+aAgainst)/2)*(1+.10*(hf-1)/2-.06*(af-1)/2)));
+  const la=Math.max(.15,Math.min(4.2,((aFor+hAgainst)/2)*(1+.10*(af-1)/2-.06*(hf-1)/2)));
+  let H=0,D=0,A=0,O15=0,O25=0,O35=0,BTTS=0,best={p:0,s:"0-0"};
+  const scores=[];
+  for(let h=0;h<=8;h++) for(let a=0;a<=8;a++){
+    const p=poisson(h,lh)*poisson(a,la); scores.push({score:`${h}-${a}`,p});
+    if(h>a)H+=p; else if(h===a)D+=p; else A+=p;
+    if(h+a>=2)O15+=p; if(h+a>=3)O25+=p; if(h+a>=4)O35+=p;
+    if(h>0&&a>0)BTTS+=p; if(p>best.p)best={p,s:`${h}-${a}`};
+  }
+  scores.sort((x,y)=>y.p-x.p);
+  return {lambdaHome:lh,lambdaAway:la,homeWin:H,draw:D,awayWin:A,over15:O15,over25:O25,over35:O35,under25:1-O25,bttsYes:BTTS,bttsNo:1-BTTS,doubleChance1X:H+D,doubleChanceX2:A+D,doubleChance12:H+A,bestScore:best,topScores:scores.slice(0,3)};
+}
+async function teamRecent(teamId) {
+  const rows = await api(`/fixtures?team=${teamId}&last=10&status=FT`);
+  return rows.map(f => {
+    const isHome = f.teams.home.id === Number(teamId);
+    const gf = n(isHome ? f.goals.home : f.goals.away);
+    const ga = n(isHome ? f.goals.away : f.goals.home);
+    return {gf,ga,pts:gf>ga?3:gf===ga?1:0};
+  });
+}
+async function mapLimit(items, limit, fn) {
+  const out = new Array(items.length); let i=0;
+  await Promise.all(Array.from({length:Math.min(limit,items.length)}, async()=>{
+    while(true){const j=i++; if(j>=items.length)break; try{out[j]=await fn(items[j]);}catch(e){out[j]={error:e.message};}}
+  }));
+  return out;
+}
+app.get("/api/health", (_req,res)=>res.json({ok:true,configured:Boolean(API_KEY)}));
+app.get("/api/fixtures", async (req,res)=>{
+  try {
+    const date=req.query.date;
+    if(!date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return res.status(400).json({error:"Use date=YYYY-MM-DD"});
+    const rows=await api(`/fixtures?date=${date}`);
+    const fixtures=rows.map(f=>({
+      id:f.fixture.id,date:f.fixture.date, timestamp:f.fixture.timestamp,
+      status:f.fixture.status.short, venue:f.fixture.venue?.name||"",
+      league:f.league.name,country:f.league.country,season:f.league.season,
+      leagueId:f.league.id,
+      home:{id:f.teams.home.id,name:f.teams.home.name,logo:f.teams.home.logo},
+      away:{id:f.teams.away.id,name:f.teams.away.name,logo:f.teams.away.logo},
+      goals:f.goals
+    }));
+    res.json({date,count:fixtures.length,fixtures});
+  } catch(e){res.status(502).json({error:e.message});}
+});
+app.get("/api/analyse", async (req,res)=>{
+  try {
+    const date=req.query.date;
+    if(!date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return res.status(400).json({error:"Use date=YYYY-MM-DD"});
+    const fixtures=await api(`/fixtures?date=${date}`);
+    const scheduled=fixtures.filter(f=>["NS","TBD"].includes(f.fixture.status.short));
+    const selected=scheduled.slice(0,Math.min(60,Math.max(1,n(req.query.limit)||30)));
+    const analysed=await mapLimit(selected,3,async f=>{
+      const [home,away]=await Promise.all([teamRecent(f.teams.home.id),teamRecent(f.teams.away.id)]);
+      const prediction=estimate(home,away);
+      return {id:f.fixture.id,league:f.league.name,country:f.league.country,kickoff:f.fixture.date,
+        home:f.teams.home.name,away:f.teams.away.name,homeForm:home.length,awayForm:away.length,
+        prediction,missing:!prediction};
+    });
+    const good=analysed.filter(x=>x.prediction);
+    const rank=(a,b)=>b.p-a.p;
+    const markets=good.map(m=>({match:m,markets:[
+      {name:"Over 1.5 goals",p:m.prediction.over15},
+      {name:"Double chance 1X",p:m.prediction.doubleChance1X},
+      {name:"Double chance X2",p:m.prediction.doubleChanceX2},
+      {name:"Over 2.5 goals",p:m.prediction.over25},
+      {name:"BTTS — Yes",p:m.prediction.bttsYes},
+      {name:"Home win",p:m.prediction.homeWin},
+      {name:"Away win",p:m.prediction.awayWin},
+      {name:"Under 2.5 goals",p:m.prediction.under25}
+    ]}));
+    const bestPicks=markets.flatMap(x=>x.markets.map(m=>({...m,fixture:x.match})));
+    const dedupe=(arr)=>{const seen=new Set();return arr.filter(x=>{const k=x.fixture.id+":"+x.name;if(seen.has(k))return false;seen.add(k);return true;});};
+    const conservative=dedupe(bestPicks.filter(x=>x.p>=.72).sort(rank)).slice(0,5);
+    const balanced=dedupe(bestPicks.filter(x=>x.p>=.55&&x.p<.72).sort(rank)).slice(0,10);
+    const high=dedupe(bestPicks.filter(x=>x.p>=.20&&x.p<.55).sort((a,b)=>b.p-a.p)).slice(0,10);
+    res.json({date,fixturesFound:fixtures.length,scanned:selected.length,analysed:good.length,failed:analysed.length-good.length,
+      conservative,balanced,high,matches:analysed});
+  } catch(e){res.status(502).json({error:e.message});}
+});
+app.get("*", (_req,res)=>res.sendFile(path.join(__dirname,"public","index.html")));
+app.listen(PORT,()=>console.log(`Football AI Pro running on ${PORT}`));
