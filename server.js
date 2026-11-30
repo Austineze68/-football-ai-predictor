@@ -355,66 +355,66 @@ app.get("/api/scan-fixtures", async (req, res) => {
     }
 
     const competitionGroups = {
-  1: [
-    { name: "Premier League", code: "PL" },
-    { name: "English Championship", code: "ELC" },
-    { name: "Bundesliga", code: "BL1" }
-  ],
-  2: [
-    { name: "Italian Serie A", code: "SA" },
-    { name: "Ligue 1", code: "FL1" },
-    { name: "Primera Division", code: "PD" }
-  ],
-  3: [
-    { name: "UEFA Champions League", code: "CL" },
-    { name: "Eredivisie", code: "DED" },
-    { name: "Primeira Liga", code: "PPL" }
-  ],
-  4: [
-    { name: "Brazilian Serie A", code: "BSA" },
-    { name: "Copa Libertadores", code: "CLI" },
-    { name: "European Championship", code: "EC" },
-    { name: "FIFA World Cup", code: "WC" }
-  ]
-};
+      1: [
+        { name: "Premier League", code: "PL" },
+        { name: "English Championship", code: "ELC" },
+        { name: "Bundesliga", code: "BL1" }
+      ],
+      2: [
+        { name: "Italian Serie A", code: "SA" },
+        { name: "Ligue 1", code: "FL1" },
+        { name: "Primera Division", code: "PD" }
+      ],
+      3: [
+        { name: "UEFA Champions League", code: "CL" },
+        { name: "Eredivisie", code: "DED" },
+        { name: "Primeira Liga", code: "PPL" }
+      ],
+      4: [
+        { name: "Brazilian Serie A", code: "BSA" },
+        { name: "Copa Libertadores", code: "CLI" },
+        { name: "European Championship", code: "EC" },
+        { name: "FIFA World Cup", code: "WC" }
+      ]
+    };
 
-const groupNumber = Number(req.query.group || 1);
-const competitions = competitionGroups[groupNumber];
+    const groupNumber = Number(req.query.group || 1);
+    const competitions = competitionGroups[groupNumber];
 
-if (!competitions) {
-  return res.status(400).json({
-    success: false,
-    error: "Choose group 1, 2, 3 or 4"
-  });
-}
-const cacheKey = `${date}-group-${groupNumber}`;
-const cached = fixtureCache.get(cacheKey);
+    if (!competitions) {
+      return res.status(400).json({
+        success: false,
+        error: "Choose group 1, 2, 3 or 4"
+      });
+    }
 
-if (
-  cached &&
-  Date.now() - cached.timestamp < CACHE_DURATION
-) {
-  return res.json({
-    ...cached.data,
-    cached: true,
-    message: "Showing saved results from the last hour"
-  });
-}
-  const fixtures = [];
-const errors = [];
+    const cacheKey = `${date}-group-${groupNumber}`;
+    const cached = fixtureCache.get(cacheKey);
 
-for (const competition of competitions) {
- 
+    if (
+      cached &&
+      Date.now() - cached.timestamp < CACHE_DURATION
+    ) {
+      return res.json({
+        ...cached.data,
+        cached: true,
+        message: "Showing saved results from the last hour"
+      });
+    }
 
-  try {
-    const response = await fetch(
-      `https://api.football-data.org/v4/competitions/${competition.code}/matches?dateFrom=${date}&dateTo=${date}`,
-      {
-        headers: {
-          "X-Auth-Token": token
-        }
-      }
-    );
+    const fixtures = [];
+    const errors = [];
+
+    for (const competition of competitions) {
+      try {
+        const response = await fetch(
+          `https://api.football-data.org/v4/competitions/${competition.code}/matches?dateFrom=${date}&dateTo=${date}`,
+          {
+            headers: {
+              "X-Auth-Token": token
+            }
+          }
+        );
 
         const data = await response.json();
 
@@ -448,33 +448,11 @@ for (const competition of competitions) {
       }
     }
 
-   const result = {
-  success: true,
-  date,
-  group: groupNumber,
-  groupsAvailable: 4,
-  competitionsChecked: competitions.length,
-  totalFixtures: fixtures.length,
-  scheduledFixtures: fixtures.filter(
-    f => ["TIMED", "SCHEDULED"].includes(f.status)
-  ).length,
-  fixtures,
-  errors
-};
-
-if (errors.length === 0) {
-  fixtureCache.set(cacheKey, {
-    timestamp: Date.now(),
-    data: result
-  });
-}
-
-res.json({
-  ...result,
-  cached: false
-});
+    const result = {
+      success: true,
+      date,
       group: groupNumber,
-groupsAvailable: 4,
+      groupsAvailable: 4,
       competitionsChecked: competitions.length,
       totalFixtures: fixtures.length,
       scheduledFixtures: fixtures.filter(
@@ -482,6 +460,18 @@ groupsAvailable: 4,
       ).length,
       fixtures,
       errors
+    };
+
+    if (errors.length === 0) {
+      fixtureCache.set(cacheKey, {
+        timestamp: Date.now(),
+        data: result
+      });
+    }
+
+    res.json({
+      ...result,
+      cached: false
     });
 
   } catch (error) {
