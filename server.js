@@ -180,6 +180,41 @@ app.get("/api/football-data-test", async (_req, res) => {
     });
   }
 });
+app.get("/api/football-data-premier-league", async (req, res) => {
+  try {
+    const token = process.env.FOOTBALL_DATA_TOKEN;
+    const date = req.query.date || "2026-11-30";
+
+    const response = await fetch(
+      `https://api.football-data.org/v4/competitions/PL/matches?dateFrom=${date}&dateTo=${date}`,
+      {
+        headers: {
+          "X-Auth-Token": token
+        }
+      }
+    );
+
+    const data = await response.json();
+
+    res.status(response.status).json({
+      success: response.ok,
+      totalFixtures: data.matches?.length || 0,
+      fixtures: (data.matches || []).map(match => ({
+        homeTeam: match.homeTeam?.name,
+        awayTeam: match.awayTeam?.name,
+        date: match.utcDate,
+        status: match.status
+      })),
+      error: data.message || null
+    });
+
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      error: error.message
+    });
+  }
+});
 app.get("/api/football-data-fixtures", async (req, res) => {
   try {
     const token = process.env.FOOTBALL_DATA_TOKEN;
