@@ -175,7 +175,7 @@ app.get("/api/football-data-history", async (req, res) => {
 
     const today = new Date();
     const from = new Date();
-    from.setDate(from.getDate() - 90);
+    from.setDate(from.getDate() - 9);
 
     const formatDate = d => d.toISOString().slice(0, 10);
 
