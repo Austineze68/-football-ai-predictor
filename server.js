@@ -331,6 +331,8 @@ app.get("/api/football-data-fixtures", async (req, res) => {
     });
   }
 });
+const fixtureCache = new Map();
+const CACHE_DURATION = 60 * 60 * 1000;
 app.get("/api/scan-fixtures", async (req, res) => {
   try {
     const token = process.env.FOOTBALL_DATA_TOKEN;
@@ -385,7 +387,19 @@ if (!competitions) {
     error: "Choose group 1, 2, 3 or 4"
   });
 }
+const cacheKey = `${date}-group-${groupNumber}`;
+const cached = fixtureCache.get(cacheKey);
 
+if (
+  cached &&
+  Date.now() - cached.timestamp < CACHE_DURATION
+) {
+  return res.json({
+    ...cached.data,
+    cached: true,
+    message: "Showing saved results from the last hour"
+  });
+}
   const fixtures = [];
 const errors = [];
 
@@ -434,9 +448,31 @@ for (const competition of competitions) {
       }
     }
 
-    res.json({
-      success: true,
-      date,
+   const result = {
+  success: true,
+  date,
+  group: groupNumber,
+  groupsAvailable: 4,
+  competitionsChecked: competitions.length,
+  totalFixtures: fixtures.length,
+  scheduledFixtures: fixtures.filter(
+    f => ["TIMED", "SCHEDULED"].includes(f.status)
+  ).length,
+  fixtures,
+  errors
+};
+
+if (errors.length === 0) {
+  fixtureCache.set(cacheKey, {
+    timestamp: Date.now(),
+    data: result
+  });
+}
+
+res.json({
+  ...result,
+  cached: false
+});
       group: groupNumber,
 groupsAvailable: 4,
       competitionsChecked: competitions.length,
