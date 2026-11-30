@@ -481,5 +481,76 @@ app.get("/api/scan-fixtures", async (req, res) => {
     });
   }
 });
+app.get("/api/analyse-match", async (req, res) => {
+  try {
+    const homeTeamId = Number(req.query.homeTeamId);
+    const awayTeamId = Number(req.query.awayTeamId);
+
+    if (!Number.isInteger(homeTeamId) || homeTeamId <= 0 ||
+        !Number.isInteger(awayTeamId) || awayTeamId <= 0) {
+      return res.status(400).json({
+        success: false,
+        error: "Valid home and away team IDs are required."
+      });
+    }
+
+    if (homeTeamId === awayTeamId) {
+      return res.status(400).json({
+        success: false,
+        error: "The two teams must be different."
+      });
+    }
+
+    const [homeForm, awayForm] = await Promise.all([
+      teamRecent(homeTeamId),
+      teamRecent(awayTeamId)
+    ]);
+
+    if (!homeForm.length || !awayForm.length) {
+      return res.status(422).json({
+        success: false,
+        error: "Not enough recent match data to analyse both teams."
+      });
+    }
+
+    const prediction = estimate(homeForm, awayForm);
+
+    const markets = [
+      { name: "Home win", probability: prediction.homeWin },
+      { name: "Draw", probability: prediction.draw },
+      { name: "Away win", probability: prediction.awayWin },
+      { name: "Over 1.5 goals", probability: prediction.over15 },
+      { name: "Over 2.5 goals", probability: prediction.over25 },
+      { name: "Over 3.5 goals", probability: prediction.over35 },
+      { name: "Under 2.5 goals", probability: prediction.under25 },
+      { name: "Both teams to score — Yes", probability: prediction.bttsYes },
+      { name: "Both teams to score — No", probability: prediction.bttsNo },
+      { name: "Double chance — Home or Draw", probability: prediction.doubleChance1X },
+      { name: "Double chance — Away or Draw", probability: prediction.doubleChanceX2 },
+      { name: "Double chance — Either team wins", probability: prediction.doubleChance12 }
+    ];
+
+    const conservative = markets.filter(m => m.probability >= 0.72);
+    const balanced = markets.filter(m => m.probability >= 0.55 && m.probability < 0.72);
+    const higherRisk = markets.filter(m => m.probability >= 0.20 && m.probability < 0.55);
+
+    res.json({
+      success: true,
+      homeForm,
+      awayForm,
+      prediction,
+      categories: {
+        conservative,
+        balanced,
+        higherRisk
+      }
+    });
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      error: error.message
+    });
+  }
+});
 app.get("*", (_req,res)=>res.sendFile(path.join(__dirname,"public","index.html")));
 export default app;
