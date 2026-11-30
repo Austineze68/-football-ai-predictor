@@ -331,5 +331,107 @@ app.get("/api/football-data-fixtures", async (req, res) => {
     });
   }
 });
+app.get("/api/scan-fixtures", async (req, res) => {
+  try {
+    const token = process.env.FOOTBALL_DATA_TOKEN;
+
+    if (!token) {
+      return res.status(500).json({
+        success: false,
+        error: "Football-data.org token is missing"
+      });
+    }
+
+    const date = req.query.date ||
+      new Date().toISOString().slice(0, 10);
+
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+      return res.status(400).json({
+        success: false,
+        error: "Use date format YYYY-MM-DD"
+      });
+    }
+
+    const competitions = [
+      { name: "Brazilian Serie A", code: "BSA" },
+      { name: "English Championship", code: "ELC" },
+      { name: "Premier League", code: "PL" },
+      { name: "UEFA Champions League", code: "CL" },
+      { name: "European Championship", code: "EC" },
+      { name: "Ligue 1", code: "FL1" },
+      { name: "Bundesliga", code: "BL1" },
+      { name: "Italian Serie A", code: "SA" },
+      { name: "Eredivisie", code: "DED" },
+      { name: "Primeira Liga", code: "PPL" },
+      { name: "Copa Libertadores", code: "CLI" },
+      { name: "Primera Division", code: "PD" },
+      { name: "FIFA World Cup", code: "WC" }
+    ];
+
+    const fixtures = [];
+    const errors = [];
+
+    for (const competition of competitions) {
+      try {
+        const response = await fetch(
+          `https://api.football-data.org/v4/competitions/${competition.code}/matches?dateFrom=${date}&dateTo=${date}`,
+          {
+            headers: {
+              "X-Auth-Token": token
+            }
+          }
+        );
+
+        const data = await response.json();
+
+        if (!response.ok) {
+          errors.push({
+            competition: competition.name,
+            error: data.message || `HTTP ${response.status}`
+          });
+          continue;
+        }
+
+        for (const match of (data.matches || [])) {
+          fixtures.push({
+            id: match.id,
+            competition: competition.name,
+            competitionCode: competition.code,
+            homeTeam: match.homeTeam?.name,
+            awayTeam: match.awayTeam?.name,
+            homeTeamId: match.homeTeam?.id,
+            awayTeamId: match.awayTeam?.id,
+            date: match.utcDate,
+            status: match.status
+          });
+        }
+
+      } catch (error) {
+        errors.push({
+          competition: competition.name,
+          error: error.message
+        });
+      }
+    }
+
+    res.json({
+      success: true,
+      date,
+      competitionsChecked: competitions.length,
+      totalFixtures: fixtures.length,
+      scheduledFixtures: fixtures.filter(
+        f => ["TIMED", "SCHEDULED"].includes(f.status)
+      ).length,
+      fixtures,
+      errors
+    });
+
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      error: error.message
+    });
+  }
+});
 app.get("*", (_req,res)=>res.sendFile(path.join(__dirname,"public","index.html")));
 export default app;
