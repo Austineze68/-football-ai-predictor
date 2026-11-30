@@ -368,19 +368,21 @@ app.get("/api/scan-fixtures", async (req, res) => {
       { name: "FIFA World Cup", code: "WC" }
     ];
 
-    const fixtures = [];
-    const errors = [];
+  const fixtures = [];
+const errors = [];
 
-    for (const competition of competitions) {
-      try {
-        const response = await fetch(
-          `https://api.football-data.org/v4/competitions/${competition.code}/matches?dateFrom=${date}&dateTo=${date}`,
-          {
-            headers: {
-              "X-Auth-Token": token
-            }
-          }
-        );
+for (const competition of competitions) {
+  await new Promise(resolve => setTimeout(resolve, 7000));
+
+  try {
+    const response = await fetch(
+      `https://api.football-data.org/v4/competitions/${competition.code}/matches?dateFrom=${date}&dateTo=${date}`,
+      {
+        headers: {
+          "X-Auth-Token": token
+        }
+      }
+    );
 
         const data = await response.json();
 
