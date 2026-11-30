@@ -72,14 +72,7 @@ async function teamRecent(teamId) {
       return { gf, ga, pts: gf > ga ? 3 : gf === ga ? 1 : 0 };
     });
 }
-  const rows = await api(`/fixtures?team=${teamId}&last=10&status=FT`);
-  return rows.map(f => {
-    const isHome = f.teams.home.id === Number(teamId);
-    const gf = n(isHome ? f.goals.home : f.goals.away);
-    const ga = n(isHome ? f.goals.away : f.goals.home);
-    return {gf,ga,pts:gf>ga?3:gf===ga?1:0};
-  });
-}
+  
 async function mapLimit(items, limit, fn) {
   const out = new Array(items.length); let i=0;
   await Promise.all(Array.from({length:Math.min(limit,items.length)}, async()=>{
