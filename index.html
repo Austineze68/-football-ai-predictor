@@ -51,25 +51,142 @@ function showFixtures() {
     return;
   }
 
-  root.innerHTML = list.map(f => `
-    <div class="match">
-      <div class="matchtop">
-        <b>${f.homeTeam} vs ${f.awayTeam}</b>
-        <span class="score">${f.status}</span>
+  root.innerHTML = list.map(f => {
+    const upcoming = ['TIMED','SCHEDULED'].includes(f.status);
+
+    return `
+      <div class="match">
+        <div class="matchtop">
+          <b>${f.homeTeam} vs ${f.awayTeam}</b>
+          <span class="score">${f.status}</span>
+        </div>
+
+        <p class="note">${f.competition}</p>
+        <small class="muted">${new Date(f.date).toLocaleString()}</small>
+
+        ${upcoming ? `
+          <button class="analyse-btn"
+            data-home="${f.homeTeamId}"
+            data-away="${f.awayTeamId}"
+            data-match="${f.id}">
+            ANALYSE MATCH
+          </button>
+          <div id="analysis-${f.id}"></div>
+        ` : `
+          <p class="muted">Pre-match analysis is unavailable for live or finished matches.</p>
+        `}
       </div>
-      <p class="note">${f.competition}</p>
-      <small class="muted">${new Date(f.date).toLocaleString()}</small>
-    </div>
-  `).join('');
+    `;
+  }).join('');
 }
 
-document.querySelectorAll('.tab').forEach(b => {
-  b.addEventListener('click', () => {
-    document.querySelectorAll('.tab').forEach(x => x.classList.remove('active'));
-    b.classList.add('active');
-    active = b.dataset.tab;
-    showFixtures();
-  });
+document.querySelector('.tabs').addEventListener('click', e => {
+  const b = e.target.closest('[data-tab]');
+  if(!b) return;
+
+  document.querySelectorAll('.tab').forEach(x =>
+    x.classList.remove('active')
+  );
+
+  b.classList.add('active');
+  active = b.dataset.tab;
+  showFixtures();
+});
+
+$('results').addEventListener('click', async e => {
+  const btn = e.target.closest('.analyse-btn');
+  if(!btn) return;
+
+  const homeTeamId = btn.dataset.home;
+  const awayTeamId = btn.dataset.away;
+  const matchId = btn.dataset.match;
+  const box = $(`analysis-${matchId}`);
+
+  btn.disabled = true;
+  btn.textContent = 'ANALYSING…';
+
+  box.innerHTML = '<p class="muted">Analysing recent team performances. Please wait…</p>';
+
+  try {
+    const response = await fetch(
+      `/api/analyse-match?homeTeamId=${homeTeamId}&awayTeamId=${awayTeamId}`
+    );
+
+    const data = await response.json();
+
+    if(!response.ok || !data.success) {
+      throw new Error(data.error || 'Analysis failed');
+    }
+
+    const p = data.prediction;
+    const categories = data.categories;
+
+    const percent = value =>
+      `${(Number(value) * 100).toFixed(1)}%`;
+
+    function marketList(title, items) {
+      return `
+        <div class="prediction-category">
+          <h4>${title}</h4>
+          ${items.length
+            ? items.map(m => `
+                <p>${m.name}: <b>${percent(m.probability)}</b></p>
+              `).join('')
+            : '<p>No selections in this category.</p>'
+          }
+        </div>
+      `;
+    }
+
+    box.innerHTML = `
+      <div class="analysis-result">
+        <h3>⚽ MATCH ANALYSIS</h3>
+
+        <h4>Match probabilities</h4>
+        <p>Home win: <b>${percent(p.homeWin)}</b></p>
+        <p>Draw: <b>${percent(p.draw)}</b></p>
+        <p>Away win: <b>${percent(p.awayWin)}</b></p>
+
+        <h4>Goal markets</h4>
+        <p>Over 1.5 goals: <b>${percent(p.over15)}</b></p>
+        <p>Over 2.5 goals: <b>${percent(p.over25)}</b></p>
+        <p>Over 3.5 goals: <b>${percent(p.over35)}</b></p>
+        <p>Under 2.5 goals: <b>${percent(p.under25)}</b></p>
+
+        <h4>Both teams to score</h4>
+        <p>Yes: <b>${percent(p.bttsYes)}</b></p>
+        <p>No: <b>${percent(p.bttsNo)}</b></p>
+
+        <h4>Correct score predictions</h4>
+        ${(p.topScores || []).map(s =>
+          `<p>${s.s}: <b>${percent(s.p)}</b></p>`
+        ).join('')}
+
+        <hr>
+
+        ${marketList('🟢 CONSERVATIVE', categories.conservative)}
+        ${marketList('🟡 BALANCED', categories.balanced)}
+        ${marketList('🔴 HIGHER RISK', categories.higherRisk)}
+
+        <p class="muted">
+          These are statistical estimates, not guaranteed outcomes.
+          Higher probability does not mean risk-free.
+        </p>
+      </div>
+    `;
+
+    btn.textContent = 'ANALYSIS COMPLETE';
+
+  } catch(error) {
+    box.innerHTML = `
+      <div class="error">
+        ${error.message}
+      </div>
+    `;
+
+    btn.disabled = false;
+    btn.textContent = 'TRY ANALYSIS AGAIN';
+  }
 });
 
 $('scan').addEventListener('click', async () => {
