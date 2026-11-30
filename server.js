@@ -352,21 +352,39 @@ app.get("/api/scan-fixtures", async (req, res) => {
       });
     }
 
-    const competitions = [
-      { name: "Brazilian Serie A", code: "BSA" },
-      { name: "English Championship", code: "ELC" },
-      { name: "Premier League", code: "PL" },
-      { name: "UEFA Champions League", code: "CL" },
-      { name: "European Championship", code: "EC" },
-      { name: "Ligue 1", code: "FL1" },
-      { name: "Bundesliga", code: "BL1" },
-      { name: "Italian Serie A", code: "SA" },
-      { name: "Eredivisie", code: "DED" },
-      { name: "Primeira Liga", code: "PPL" },
-      { name: "Copa Libertadores", code: "CLI" },
-      { name: "Primera Division", code: "PD" },
-      { name: "FIFA World Cup", code: "WC" }
-    ];
+    const competitionGroups = {
+  1: [
+    { name: "Premier League", code: "PL" },
+    { name: "English Championship", code: "ELC" },
+    { name: "Bundesliga", code: "BL1" }
+  ],
+  2: [
+    { name: "Italian Serie A", code: "SA" },
+    { name: "Ligue 1", code: "FL1" },
+    { name: "Primera Division", code: "PD" }
+  ],
+  3: [
+    { name: "UEFA Champions League", code: "CL" },
+    { name: "Eredivisie", code: "DED" },
+    { name: "Primeira Liga", code: "PPL" }
+  ],
+  4: [
+    { name: "Brazilian Serie A", code: "BSA" },
+    { name: "Copa Libertadores", code: "CLI" },
+    { name: "European Championship", code: "EC" },
+    { name: "FIFA World Cup", code: "WC" }
+  ]
+};
+
+const groupNumber = Number(req.query.group || 1);
+const competitions = competitionGroups[groupNumber];
+
+if (!competitions) {
+  return res.status(400).json({
+    success: false,
+    error: "Choose group 1, 2, 3 or 4"
+  });
+}
 
   const fixtures = [];
 const errors = [];
@@ -419,6 +437,8 @@ for (const competition of competitions) {
     res.json({
       success: true,
       date,
+      group: groupNumber,
+groupsAvailable: 4,
       competitionsChecked: competitions.length,
       totalFixtures: fixtures.length,
       scheduledFixtures: fixtures.filter(
