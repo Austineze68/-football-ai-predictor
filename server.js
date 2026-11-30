@@ -85,7 +85,7 @@ async function footballDataMatches(params = {}) {
 async function teamRecent(teamId, season) {
   const to = new Date();
   const from = new Date();
-  from.setDate(from.getDate() - 90);
+  from.setDate(from.getDate() - 10);
 
   const formatDate = d => d.toISOString().slice(0, 10);
 
