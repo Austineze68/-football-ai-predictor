@@ -51,6 +51,27 @@ function estimate(home, away) {
   return {lambdaHome:lh,lambdaAway:la,homeWin:H,draw:D,awayWin:A,over15:O15,over25:O25,over35:O35,under25:1-O25,bttsYes:BTTS,bttsNo:1-BTTS,doubleChance1X:H+D,doubleChanceX2:A+D,doubleChance12:H+A,bestScore:best,topScores:scores.slice(0,3)};
 }
 async function teamRecent(teamId) {
+  const to = new Date();
+  const from = new Date();
+  from.setDate(from.getDate() - 90);
+
+  const formatDate = d => d.toISOString().slice(0, 10);
+
+  const rows = await api(
+    `/fixtures?team=${teamId}&from=${formatDate(from)}&to=${formatDate(to)}`
+  );
+
+  return rows
+    .filter(f => f.fixture.status.short === "FT")
+    .sort((a, b) => b.fixture.timestamp - a.fixture.timestamp)
+    .slice(0, 10)
+    .map(f => {
+      const isHome = f.teams.home.id === Number(teamId);
+      const gf = n(isHome ? f.goals.home : f.goals.away);
+      const ga = n(isHome ? f.goals.away : f.goals.home);
+      return { gf, ga, pts: gf > ga ? 3 : gf === ga ? 1 : 0 };
+    });
+}
   const rows = await api(`/fixtures?team=${teamId}&last=10&status=FT`);
   return rows.map(f => {
     const isHome = f.teams.home.id === Number(teamId);
