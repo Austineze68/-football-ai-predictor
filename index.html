@@ -9,17 +9,151 @@
 <div class="panel"><div class="tabs"><button class="tab active" data-tab="conservative">🟢 Conservative</button><button class="tab" data-tab="balanced">🟡 Balanced</button><button class="tab" data-tab="high">🔴 Higher risk</button><button class="tab" data-tab="matches">All analysed matches</button></div><div id="results"><p class="muted">Select a date and press SCAN MATCHES.</p></div></div>
 <div class="panel"><b>How to read the results</b><p class="note">Probabilities are model estimates, not guarantees. Conservative picks are simply high-probability estimates, not risk-free bets. The model currently uses the last 10 completed results and a basic Poisson goals model. It does not yet incorporate injuries, confirmed lineups, xG, corners or bookmaker odds. API coverage and request limits depend on your provider plan. Avoid accumulators built from correlated picks, and never stake money you cannot afford to lose.</p></div>
 </main><script>
-const $=id=>document.getElementById(id);let report=null,active='conservative';
-const now=new Date();$('date').value=[now.getFullYear(),String(now.getMonth()+1).padStart(2,'0'),String(now.getDate()).padStart(2,'0')].join('-');
-const pct=x=>(x*100).toFixed(1)+'%';
-function show(){
- if(!report)return;const root=$('results');
- if(active==='matches'){root.innerHTML=`<p class="muted">${report.analysed} analysed of ${report.scanned} scanned. ${report.fixturesFound} fixtures listed by provider.</p>`+report.matches.map(m=>`<div class="match"><div class="matchtop"><b>${m.home} vs ${m.away}</b><span class="score">${m.prediction?m.prediction.bestScore.s:'Insufficient data'}</span></div><small class="muted">${m.country} · ${m.league} · ${new Date(m.kickoff).toLocaleString()}</small>${m.prediction?`<p class="note">Home ${pct(m.prediction.homeWin)} · Draw ${pct(m.prediction.draw)} · Away ${pct(m.prediction.awayWin)} · O2.5 ${pct(m.prediction.over25)} · BTTS ${pct(m.prediction.bttsYes)}</p>`:''}</div>`).join('');return;}
- const arr=report[active]||[];root.innerHTML=arr.length?arr.map(x=>`<div class="pick"><div><b>${x.name}</b><small>${x.fixture.home} vs ${x.fixture.away} · ${x.fixture.league} (${x.fixture.country})<br>${new Date(x.fixture.kickoff).toLocaleString()}</small></div><div class="pct">${pct(x.p)}</div></div>`).join(''):'<p class="muted">No selections met this category’s probability filter for this date.</p>';
+const $ = id => document.getElementById(id);
+
+const now = new Date();
+$('date').value = [
+  now.getFullYear(),
+  String(now.getMonth()+1).padStart(2,'0'),
+  String(now.getDate()).padStart(2,'0')
+].join('-');
+
+let allFixtures = [];
+let active = 'all';
+
+const tabs = [
+  {id:'all',label:'🌍 All fixtures'},
+  {id:'scheduled',label:'📅 Scheduled'},
+  {id:'live',label:'🔴 Live'},
+  {id:'finished',label:'✅ Finished'}
+];
+
+document.querySelector('.tabs').innerHTML = tabs.map(t =>
+  `<button class="tab ${t.id==='all'?'active':''}" data-tab="${t.id}">${t.label}</button>`
+).join('');
+
+function showFixtures() {
+  const root = $('results');
+
+  let list = allFixtures;
+
+  if(active === 'scheduled')
+    list = list.filter(f => ['TIMED','SCHEDULED'].includes(f.status));
+
+  if(active === 'live')
+    list = list.filter(f => ['IN_PLAY','PAUSED','HALFTIME'].includes(f.status));
+
+  if(active === 'finished')
+    list = list.filter(f => f.status === 'FINISHED');
+
+  if(!list.length) {
+    root.innerHTML = '<p class="muted">No fixtures in this category.</p>';
+    return;
+  }
+
+  root.innerHTML = list.map(f => `
+    <div class="match">
+      <div class="matchtop">
+        <b>${f.homeTeam} vs ${f.awayTeam}</b>
+        <span class="score">${f.status}</span>
+      </div>
+      <p class="note">${f.competition}</p>
+      <small class="muted">${new Date(f.date).toLocaleString()}</small>
+    </div>
+  `).join('');
 }
-document.querySelectorAll('.tab').forEach(b=>b.addEventListener('click',()=>{document.querySelectorAll('.tab').forEach(x=>x.classList.remove('active'));b.classList.add('active');active=b.dataset.tab;show()}));
-$('scan').addEventListener('click',async()=>{const btn=$('scan');btn.disabled=true;btn.textContent='SCANNING…';$('status').textContent='Retrieving fixtures and recent team results. This may take a little while and uses API requests.';$('results').innerHTML='<p class="muted">Scanning… please wait.</p>';
-try{const r=await fetch(`/api/analyse?date=${encodeURIComponent($('date').value)}&limit=${$('limit').value}`);const data=await r.json();if(!r.ok)throw new Error(data.error||'Could not analyse fixtures');report=data;$('status').textContent=`${data.fixturesFound} fixtures found · ${data.scanned} selected · ${data.analysed} analysed · ${data.failed} missing/failed data. Results may be limited by your API plan.`;show();}
-catch(e){$('status').textContent='Could not complete scan.';$('results').innerHTML=`<div class="error">${e.message}<br><br>Check that the server is running and APISPORTS_KEY is configured.</div>`;}
-finally{btn.disabled=false;btn.textContent='SCAN MATCHES';}});
+
+document.querySelectorAll('.tab').forEach(b => {
+  b.addEventListener('click', () => {
+    document.querySelectorAll('.tab').forEach(x => x.classList.remove('active'));
+    b.classList.add('active');
+    active = b.dataset.tab;
+    showFixtures();
+  });
+});
+
+$('scan').addEventListener('click', async () => {
+  const btn = $('scan');
+  btn.disabled = true;
+  btn.textContent = 'SCANNING…';
+
+  allFixtures = [];
+  $('results').innerHTML = '<p class="muted">Starting worldwide fixture scan…</p>';
+
+  const date = $('date').value;
+  const errors = [];
+  let completedGroups = 0;
+
+  try {
+    for(let group = 1; group <= 4; group++) {
+      $('status').textContent =
+        `Scanning group ${group} of 4. Please wait…`;
+
+      try {
+        const response = await fetch(
+          `/api/scan-fixtures?group=${group}&date=${encodeURIComponent(date)}`
+        );
+
+        const data = await response.json();
+
+        if(!response.ok || !data.success) {
+          throw new Error(data.error || 'Group scan failed');
+        }
+
+        allFixtures.push(...(data.fixtures || []));
+        completedGroups++;
+
+        $('status').textContent =
+          `Group ${group} complete · ${allFixtures.length} fixtures collected`;
+
+      } catch(error) {
+        errors.push(`Group ${group}: ${error.message}`);
+      }
+
+      if(group < 4) {
+        await new Promise(resolve => setTimeout(resolve, 7000));
+      }
+    }
+
+    const unique = new Map();
+
+    allFixtures.forEach(f => unique.set(f.id, f));
+
+    allFixtures = [...unique.values()].sort(
+      (a,b) => new Date(a.date) - new Date(b.date)
+    );
+
+    const scheduled = allFixtures.filter(
+      f => ['TIMED','SCHEDULED'].includes(f.status)
+    ).length;
+
+    const live = allFixtures.filter(
+      f => ['IN_PLAY','PAUSED','HALFTIME'].includes(f.status)
+    ).length;
+
+    const finished = allFixtures.filter(
+      f => f.status === 'FINISHED'
+    ).length;
+
+    $('status').textContent =
+      `${completedGroups}/4 groups scanned · ${allFixtures.length} fixtures found · ${scheduled} scheduled · ${live} live · ${finished} finished`;
+
+    if(errors.length) {
+      $('results').innerHTML =
+        `<div class="error">${errors.join('<br>')}</div>`;
+    }
+
+    showFixtures();
+
+    if(completedGroups === 0) {
+      $('status').textContent = 'The scan could not retrieve any groups.';
+    }
+
+  } catch(error) {
+    $('status').textContent = 'Scan failed: ' + error.message;
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'SCAN MATCHES';
+  }
+});
 </script></body></html>
