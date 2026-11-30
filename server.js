@@ -137,5 +137,48 @@ const fixtures = Array.isArray(fixtureData)
       conservative,balanced,high,matches:analysed});
   } catch(e){res.status(502).json({error:e.message});}
 });
+app.get("/api/football-data-test", async (_req, res) => {
+  try {
+    const token = process.env.FOOTBALL_DATA_TOKEN;
+
+    if (!token) {
+      return res.status(500).json({
+        success: false,
+        message: "Football data token is missing"
+      });
+    }
+
+    const response = await fetch(
+      "https://api.football-data.org/v4/competitions",
+      {
+        headers: {
+          "X-Auth-Token": token
+        }
+      }
+    );
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      return res.status(response.status).json({
+        success: false,
+        error: data
+      });
+    }
+
+    res.json({
+      success: true,
+      message: "Football-data.org connected successfully!",
+      competitionsAvailable: data.competitions?.length || 0,
+      competitions: data.competitions?.map(c => c.name) || []
+    });
+
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      error: error.message
+    });
+  }
+});
 app.get("*", (_req,res)=>res.sendFile(path.join(__dirname,"public","index.html")));
 export default app;
