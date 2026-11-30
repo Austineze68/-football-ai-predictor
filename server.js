@@ -82,27 +82,7 @@ async function footballDataMatches(params = {}) {
 
   return data.matches || [];
 }
-async function teamRecent(teamId, season) {
-  const to = new Date();
-  const from = new Date();
-  from.setDate(from.getDate() - 9);
-
-  const formatDate = d => d.toISOString().slice(0, 10);
-
-  const rows = await api(
-   `/fixtures?team=${teamId}&season=${season}&from=${formatDate(from)}&to=${formatDate(to)}`  );
-
-  return rows
-    .filter(f => f.fixture.status.short === "FT")
-    .sort((a, b) => b.fixture.timestamp - a.fixture.timestamp)
-    .slice(0, 10)
-    .map(f => {
-      const isHome = f.teams.home.id === Number(teamId);
-      const gf = n(isHome ? f.goals.home : f.goals.away);
-      const ga = n(isHome ? f.goals.away : f.goals.home);
-      return { gf, ga, pts: gf > ga ? 3 : gf === ga ? 1 : 0 };
-    });
-}
+js async function teamRecent(teamId, season) {   const to = new Date();   const from = new Date();   from.setDate(from.getDate() - 9);    const formatDate = d => d.toISOString().slice(0, 10);    const matches = await footballDataMatches({     team: teamId,     dateFrom: formatDate(from),     dateTo: formatDate(to)   });    return matches     .filter(m =>       m.status === "FINISHED" &&       m.score.fullTime.home !== null &&       m.score.fullTime.away !== null     )     .sort((a, b) =>       new Date(b.utcDate) - new Date(a.utcDate)     )     .slice(0, 10)     .map(m => {       const isHome = m.homeTeam.id === Number(teamId);        const gf = n(         isHome ? m.score.fullTime.home : m.score.fullTime.away       );        const ga = n(         isHome ? m.score.fullTime.away : m.score.fullTime.home       );        return {         gf,         ga,         pts: gf > ga ? 3 : gf === ga ? 1 : 0       };     }); } 
   
 async function mapLimit(items, limit, fn) {
   const out = new Array(items.length); let i=0;
