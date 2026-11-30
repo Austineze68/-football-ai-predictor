@@ -22,7 +22,7 @@ async function api(pathAndQuery) {
   if (!res.ok) throw new Error(`Football data provider returned HTTP ${res.status}`);
   const data = await res.json();
   if (data.errors && Object.keys(data.errors).length) throw new Error(JSON.stringify(data.errors));
-  cache.set(key, { time: Date.now(), data });
+  cache.set(key, { time: Date.now(), data: data.response });
   if (!Array.isArray(data.response)) {
   throw new Error("Unexpected API response: " + JSON.stringify(data));
 }
