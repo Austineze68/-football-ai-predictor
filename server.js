@@ -390,7 +390,7 @@ if (!competitions) {
 const errors = [];
 
 for (const competition of competitions) {
-  await new Promise(resolve => setTimeout(resolve, 7000));
+ 
 
   try {
     const response = await fetch(
