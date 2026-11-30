@@ -223,7 +223,11 @@ app.get("/api/football-data-test", async (_req, res) => {
       success: true,
       message: "Football-data.org connected successfully!",
       competitionsAvailable: data.competitions?.length || 0,
-      competitions: data.competitions?.map(c => c.name) || []
+      competitions: data.competitions?.map(c => ({
+  name: c.name,
+  code: c.code,
+  id: c.id
+})) || []
     });
 
   } catch (error) {
