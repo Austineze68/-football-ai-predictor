@@ -88,7 +88,12 @@ app.get("/api/analyse", async (req,res)=>{
   try {
     const date=req.query.date;
     if(!date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return res.status(400).json({error:"Use date=YYYY-MM-DD"});
-    const fixtures=await api(`/fixtures?date=${date}`);
+    const fixtureData = await api(`/fixtures?date=${date}`);
+const fixtures = Array.isArray(fixtureData)
+  ? fixtureData
+  : Array.isArray(fixtureData?.fixtures)
+    ? fixtureData.fixtures
+    : [];
     const scheduled=fixtures.filter(f=>["NS","TBD"].includes(f.fixture.status.short));
     const selected=scheduled.slice(0,Math.min(60,Math.max(1,n(req.query.limit)||30)));
     const analysed=await mapLimit(selected,3,async f=>{
