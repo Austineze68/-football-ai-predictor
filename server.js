@@ -180,5 +180,64 @@ app.get("/api/football-data-test", async (_req, res) => {
     });
   }
 });
+app.get("/api/football-data-fixtures", async (req, res) => {
+  try {
+    const token = process.env.FOOTBALL_DATA_TOKEN;
+
+    if (!token) {
+      return res.status(500).json({
+        success: false,
+        message: "Football data token is missing"
+      });
+    }
+
+    const date = req.query.date ||
+      new Date().toISOString().slice(0, 10);
+
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+      return res.status(400).json({
+        success: false,
+        message: "Use date format YYYY-MM-DD"
+      });
+    }
+
+    const response = await fetch(
+      `https://api.football-data.org/v4/matches?dateFrom=${date}&dateTo=${date}`,
+      {
+        headers: {
+          "X-Auth-Token": token
+        }
+      }
+    );
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      return res.status(response.status).json({
+        success: false,
+        error: data
+      });
+    }
+
+    res.json({
+      success: true,
+      date,
+      totalFixtures: data.matches?.length || 0,
+      fixtures: (data.matches || []).map(match => ({
+        competition: match.competition?.name,
+        homeTeam: match.homeTeam?.name,
+        awayTeam: match.awayTeam?.name,
+        date: match.utcDate,
+        status: match.status
+      }))
+    });
+
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      error: error.message
+    });
+  }
+});
 app.get("*", (_req,res)=>res.sendFile(path.join(__dirname,"public","index.html")));
 export default app;
