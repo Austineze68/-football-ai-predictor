@@ -50,6 +50,38 @@ function estimate(home, away) {
   scores.sort((x,y)=>y.p-x.p);
   return {lambdaHome:lh,lambdaAway:la,homeWin:H,draw:D,awayWin:A,over15:O15,over25:O25,over35:O35,under25:1-O25,bttsYes:BTTS,bttsNo:1-BTTS,doubleChance1X:H+D,doubleChanceX2:A+D,doubleChance12:H+A,bestScore:best,topScores:scores.slice(0,3)};
 }
+async function footballDataMatches(params = {}) {
+  const token = process.env.FOOTBALL_DATA_TOKEN;
+
+  if (!token) {
+    throw new Error("Football-data.org token is missing");
+  }
+
+  const query = new URLSearchParams();
+
+  if (params.dateFrom) query.set("dateFrom", params.dateFrom);
+  if (params.dateTo) query.set("dateTo", params.dateTo);
+  if (params.team) query.set("team", params.team);
+  if (params.status) query.set("status", params.status);
+
+  const url = `https://api.football-data.org/v4/matches?${query}`;
+
+  const response = await fetch(url, {
+    headers: {
+      "X-Auth-Token": token
+    }
+  });
+
+  const data = await response.json();
+
+  if (!response.ok) {
+    throw new Error(
+      data.message || `Football-data.org error: ${response.status}`
+    );
+  }
+
+  return data.matches || [];
+}
 async function teamRecent(teamId, season) {
   const to = new Date();
   const from = new Date();
