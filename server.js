@@ -64,7 +64,7 @@ async function footballDataMatches(params = {}) {
   if (params.team) query.set("team", params.team);
   if (params.status) query.set("status", params.status);
 
-  const url = `https://api.football-data.org/v4/matches?${query}`;
+  const url = `https://api.football-data.org/v4/teams/${params.team}/matches?${query}`;
 
   const response = await fetch(url, {
     headers: {
