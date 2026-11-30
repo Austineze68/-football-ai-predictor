@@ -169,6 +169,47 @@ const fixtures = Array.isArray(fixtureData)
       conservative,balanced,high,matches:analysed});
   } catch(e){res.status(502).json({error:e.message});}
 });
+app.get("/api/football-data-history", async (req, res) => {
+  try {
+    const teamId = req.query.team || "64";
+
+    const today = new Date();
+    const from = new Date();
+    from.setDate(from.getDate() - 90);
+
+    const formatDate = d => d.toISOString().slice(0, 10);
+
+    const matches = await footballDataMatches({
+      team: teamId,
+      dateFrom: formatDate(from),
+      dateTo: formatDate(today)
+    });
+
+    const completed = matches
+      .filter(m => m.status === "FINISHED")
+      .slice(-10)
+      .map(m => ({
+        homeTeam: m.homeTeam.name,
+        awayTeam: m.awayTeam.name,
+        homeGoals: m.score.fullTime.home,
+        awayGoals: m.score.fullTime.away,
+        date: m.utcDate
+      }));
+
+    res.json({
+      success: true,
+      teamId,
+      matchesFound: matches.length,
+      completedMatches: completed
+    });
+
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      error: error.message
+    });
+  }
+});
 app.get("/api/football-data-test", async (_req, res) => {
   try {
     const token = process.env.FOOTBALL_DATA_TOKEN;
