@@ -158,9 +158,9 @@ $('results').addEventListener('click', async e => {
         <p>No: <b>${percent(p.bttsNo)}</b></p>
 
         <h4>Correct score predictions</h4>
-        ${(p.topScores || []).map(s =>
-          `<p>${s.s}: <b>${percent(s.p)}</b></p>`
-        ).join('')}
+${(p.topScores || []).map(s =>
+  `<p>${s.score}: <b>${percent(s.p)}</b></p>`
+).join('')}
 
         <hr>
 
