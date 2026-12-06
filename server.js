@@ -32,23 +32,135 @@ const n = x => Number.isFinite(Number(x)) ? Number(x) : 0;
 const avg = xs => xs.length ? xs.reduce((a,b)=>a+b,0)/xs.length : null;
 function poisson(k,l) { let f=1; for(let i=2;i<=k;i++)f*=i; return Math.exp(-l)*Math.pow(l,k)/f; }
 function estimate(home, away) {
-  const hFor=avg(home.map(x=>x.gf)), hAgainst=avg(home.map(x=>x.ga));
-  const aFor=avg(away.map(x=>x.gf)), aAgainst=avg(away.map(x=>x.ga));
-  if ([hFor,hAgainst,aFor,aAgainst].some(x=>x===null)) return null;
-  const form = xs => xs.reduce((s,x)=>s+(x.pts||0),0)/Math.max(1,xs.length);
-  const hf=form(home), af=form(away);
-  const lh=Math.max(.15,Math.min(4.2,((hFor+aAgainst)/2)*(1+.10*(hf-1)/2-.06*(af-1)/2)));
-  const la=Math.max(.15,Math.min(4.2,((aFor+hAgainst)/2)*(1+.10*(af-1)/2-.06*(hf-1)/2)));
-  let H=0,D=0,A=0,O15=0,O25=0,O35=0,BTTS=0,best={p:0,s:"0-0"};
-  const scores=[];
-  for(let h=0;h<=8;h++) for(let a=0;a<=8;a++){
-    const p=poisson(h,lh)*poisson(a,la); scores.push({score:`${h}-${a}`,p});
-    if(h>a)H+=p; else if(h===a)D+=p; else A+=p;
-    if(h+a>=2)O15+=p; if(h+a>=3)O25+=p; if(h+a>=4)O35+=p;
-    if(h>0&&a>0)BTTS+=p; if(p>best.p)best={p,s:`${h}-${a}`};
+  if (!Array.isArray(home) || !Array.isArray(away)) return null;
+  if (home.length < 4 || away.length < 4) return null;
+
+  const avg = xs =>
+    xs.length
+      ? xs.reduce((s, x) => s + x, 0) / xs.length
+      : null;
+
+  const overall = (team, key) =>
+    avg(team.map(x => x[key]).filter(Number.isFinite));
+
+  const venueAverage = (team, venue, key) => {
+    const selected = team.filter(x => x.venue === venue);
+    const values = selected.map(x => x[key]).filter(Number.isFinite);
+
+    const allAverage = overall(team, key);
+    const venueAverageValue = avg(values);
+
+    if (venueAverageValue === null) return allAverage;
+
+    // Shrink small venue samples towards overall performance.
+    const weight = values.length / (values.length + 4);
+
+    return (
+      weight * venueAverageValue +
+      (1 - weight) * allAverage
+    );
+  };
+
+  // Home team's home performance.
+  const homeAttack = venueAverage(home, "home", "gf");
+  const homeDefense = venueAverage(home, "home", "ga");
+
+  // Away team's away performance.
+  const awayAttack = venueAverage(away, "away", "gf");
+  const awayDefense = venueAverage(away, "away", "ga");
+
+  const hFor = overall(home, "gf");
+  const hAgainst = overall(home, "ga");
+  const aFor = overall(away, "gf");
+  const aAgainst = overall(away, "ga");
+
+  if (
+    [homeAttack, homeDefense, awayAttack, awayDefense,
+     hFor, hAgainst, aFor, aAgainst]
+      .some(x => x === null || !Number.isFinite(x))
+  ) return null;
+
+  const form = xs =>
+    avg(xs.map(x => x.pts).filter(Number.isFinite)) ?? 1;
+
+  const homeForm = form(home);
+  const awayForm = form(away);
+
+  // Blend venue-specific and overall attacking/defensive records.
+  let lambdaHome =
+    (homeAttack * 0.55 + awayDefense * 0.45);
+
+  let lambdaAway =
+    (awayAttack * 0.55 + homeDefense * 0.45);
+
+  // Moderate home advantage and form adjustment.
+  lambdaHome *= 1.08;
+  lambdaHome *= 1 + 0.04 * (homeForm - 1);
+
+  lambdaAway *= 1 + 0.04 * (awayForm - 1);
+
+  lambdaHome = Math.max(0.25, Math.min(3.2, lambdaHome));
+  lambdaAway = Math.max(0.25, Math.min(3.2, lambdaAway));
+
+  let H = 0, D = 0, A = 0;
+  let O15 = 0, O25 = 0, O35 = 0, BTTS = 0;
+
+  const scores = [];
+
+  for (let h = 0; h <= 10; h++) {
+    for (let a = 0; a <= 10; a++) {
+      const p = poisson(h, lambdaHome) * poisson(a, lambdaAway);
+
+      scores.push({ score: `${h}-${a}`, p });
+
+      if (h > a) H += p;
+      else if (h === a) D += p;
+      else A += p;
+
+      if (h + a >= 2) O15 += p;
+      if (h + a >= 3) O25 += p;
+      if (h + a >= 4) O35 += p;
+
+      if (h > 0 && a > 0) BTTS += p;
+    }
   }
-  scores.sort((x,y)=>y.p-x.p);
-  return {lambdaHome:lh,lambdaAway:la,homeWin:H,draw:D,awayWin:A,over15:O15,over25:O25,over35:O35,under25:1-O25,bttsYes:BTTS,bttsNo:1-BTTS,doubleChance1X:H+D,doubleChanceX2:A+D,doubleChance12:H+A,bestScore:best,topScores:scores.slice(0,3)};
+
+  // Normalize probabilities to account for the finite score grid.
+  const total = H + D + A;
+  if (!total) return null;
+
+  H /= total;
+  D /= total;
+  A /= total;
+  O15 /= total;
+  O25 /= total;
+  O35 /= total;
+  BTTS /= total;
+
+  scores.forEach(s => s.p /= total);
+  scores.sort((x, y) => y.p - x.p);
+
+  return {
+    lambdaHome,
+    lambdaAway,
+    homeWin: H,
+    draw: D,
+    awayWin: A,
+    over15: O15,
+    over25: O25,
+    over35: O35,
+    under25: 1 - O25,
+    bttsYes: BTTS,
+    bttsNo: 1 - BTTS,
+    doubleChance1X: H + D,
+    doubleChanceX2: A + D,
+    doubleChance12: H + A,
+    bestScore: {
+      p: scores[0].p,
+      s: scores[0].score
+    },
+    topScores: scores.slice(0, 3)
+  };
 }
 async function footballDataMatches(params = {}) {
   const token = process.env.FOOTBALL_DATA_TOKEN;
